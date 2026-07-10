@@ -19,6 +19,8 @@ test('Datenschutz contains GA4, DPF, Notion, OpenStreetMap', async () => {
   expect(html).toContain('Data Privacy Framework');
   expect(html).toContain('Notion');
   expect(html).toContain('OpenStreetMap');
+  expect(html).toContain('Website-Check');
+  expect(html).toContain('PageSpeed');
 });
 
 test('AGB contains Gerichtsstand', async () => {
