@@ -167,3 +167,147 @@ function swy_check_resolve_redirect(string $base, string $location): ?string
     }
     return $origin . $dir . $location;
 }
+
+// ─── HTML-Parsing ────────────────────────────────────────────────────────────
+function swy_check_parse_html(string $html): DOMDocument
+{
+    $doc = new DOMDocument();
+    // Encoding-Hinweis voranstellen, sonst interpretiert DOMDocument UTF-8 falsch.
+    $prefixed = '<?xml encoding="utf-8"?>' . $html;
+    @$doc->loadHTML($prefixed, LIBXML_NOERROR | LIBXML_NOWARNING);
+    return $doc;
+}
+
+// ─── Analyse (pur — kein I/O; $ctx kommt von swy_check_gather bzw. Fixtures) ─
+function swy_check_analyze(array $ctx): array
+{
+    $doc = swy_check_parse_html((string) $ctx['html']);
+    $xp  = new DOMXPath($doc);
+    $h   = (array) $ctx['headers'];
+
+    $checks = [];
+    $add = function (string $id, string $status, array $value = []) use (&$checks): void {
+        $checks[] = ['id' => $id, 'status' => $status, 'value' => $value === [] ? new stdClass() : $value];
+    };
+
+    // security
+    $probe = (string) $ctx['httpProbeScheme'];
+    if (!str_starts_with((string) $ctx['finalUrl'], 'https://')) {
+        $add('https_redirect', 'fail', ['scheme' => $probe]);
+    } elseif ($probe === 'http') {
+        $add('https_redirect', 'warn', ['scheme' => $probe]);
+    } else {
+        $add('https_redirect', 'ok', ['scheme' => $probe]);
+    }
+    $add('hsts', isset($h['strict-transport-security']) ? 'ok' : 'fail');
+    $add('x_content_type_options', strtolower(trim((string) ($h['x-content-type-options'] ?? ''))) === 'nosniff' ? 'ok' : 'fail');
+    $csp = strtolower((string) ($h['content-security-policy'] ?? ''));
+    $add('clickjacking', (isset($h['x-frame-options']) || str_contains($csp, 'frame-ancestors')) ? 'ok' : 'fail');
+    $add('referrer_policy', isset($h['referrer-policy']) ? 'ok' : 'fail');
+
+    // seo
+    $titleNode = $xp->query('//title')->item(0);
+    $title = $titleNode ? trim($titleNode->textContent) : '';
+    $tl = mb_strlen($title);
+    $add('title', $title === '' ? 'fail' : (($tl >= 10 && $tl <= 60) ? 'ok' : 'warn'), ['len' => $tl]);
+
+    $desc = '';
+    foreach ($xp->query('//meta[@name]') as $m) {
+        if (strtolower($m->getAttribute('name')) === 'description') {
+            $desc = trim($m->getAttribute('content'));
+            break;
+        }
+    }
+    $dl = mb_strlen($desc);
+    $add('meta_description', $desc === '' ? 'fail' : (($dl >= 50 && $dl <= 160) ? 'ok' : 'warn'), ['len' => $dl]);
+
+    $h1Count = $xp->query('//h1')->length;
+    $add('h1', $h1Count === 1 ? 'ok' : ($h1Count === 0 ? 'fail' : 'warn'), ['count' => $h1Count]);
+
+    $imgs = $xp->query('//img');
+    $total = $imgs->length;
+    $missing = 0;
+    foreach ($imgs as $img) {
+        if (trim($img->getAttribute('alt')) === '') {
+            $missing++;
+        }
+    }
+    $imgStatus = ($total === 0 || $missing === 0) ? 'ok' : (($missing / $total) <= 0.2 ? 'warn' : 'fail');
+    $add('img_alt', $imgStatus, ['total' => $total, 'missing' => $missing]);
+
+    $og = [];
+    foreach ($xp->query('//meta[@property]') as $m) {
+        $prop = strtolower($m->getAttribute('property'));
+        if (str_starts_with($prop, 'og:') && trim($m->getAttribute('content')) !== '') {
+            $og[$prop] = true;
+        }
+    }
+    $needed = ['og:title', 'og:description', 'og:image'];
+    $missingOg = array_values(array_filter($needed, static fn(string $k): bool => empty($og[$k])));
+    $add('og_tags', $missingOg === [] ? 'ok' : (count($missingOg) < 3 ? 'warn' : 'fail'), ['missing' => $missingOg]);
+
+    $sitemapFound = (bool) $ctx['robotsHasSitemap'] || (bool) $ctx['sitemapOk'];
+    $rsStatus = $ctx['robotsOk'] ? ($sitemapFound ? 'ok' : 'warn') : 'fail';
+    $add('robots_sitemap', $rsStatus, ['robots' => (bool) $ctx['robotsOk'], 'sitemap' => $sitemapFound]);
+
+    // mobile
+    $viewport = false;
+    foreach ($xp->query('//meta[@name]') as $m) {
+        if (strtolower($m->getAttribute('name')) === 'viewport') {
+            $viewport = true;
+            break;
+        }
+    }
+    $add('viewport', $viewport ? 'ok' : 'fail');
+
+    // technik
+    $iconLink = false;
+    foreach ($xp->query('//link[@rel]') as $l) {
+        if (str_contains(strtolower($l->getAttribute('rel')), 'icon')) {
+            $iconLink = true;
+            break;
+        }
+    }
+    $add('favicon', ($iconLink || (bool) $ctx['faviconFileOk']) ? 'ok' : 'warn');
+
+    $htmlEl = $doc->getElementsByTagName('html')->item(0);
+    $add('lang_attr', ($htmlEl && trim($htmlEl->getAttribute('lang')) !== '') ? 'ok' : 'fail');
+
+    $enc = strtolower((string) ($h['content-encoding'] ?? ''));
+    $add('compression', in_array($enc, ['gzip', 'br', 'zstd'], true) ? 'ok' : 'fail', ['encoding' => $enc !== '' ? $enc : null]);
+
+    $ms = (int) $ctx['ttfbMs'];
+    $add('ttfb', $ms < 800 ? 'ok' : ($ms < 1800 ? 'warn' : 'fail'), ['ms' => $ms]);
+
+    $kb = (int) round(((int) $ctx['htmlBytes']) / 1024);
+    $add('html_size', $kb < 150 ? 'ok' : ($kb < 500 ? 'warn' : 'fail'), ['kb' => $kb]);
+
+    // recht — Impressum/Datenschutz-Link in href ODER Linktext
+    $hay = '';
+    foreach ($xp->query('//a[@href]') as $a) {
+        $hay .= ' ' . strtolower($a->getAttribute('href')) . ' ' . mb_strtolower($a->textContent);
+    }
+    $add('impressum', preg_match('~impressum|imprint|legal-?notice~', $hay) === 1 ? 'ok' : 'fail');
+    $add('datenschutz', preg_match('~datenschutz|privacy~', $hay) === 1 ? 'ok' : 'fail');
+
+    return ['score' => swy_check_score($checks), 'checks' => $checks];
+}
+
+// ─── Scoring ─────────────────────────────────────────────────────────────────
+function swy_check_score(array $checks): int
+{
+    $catalog = swy_check_catalog();
+    $max = 0;
+    $earned = 0.0;
+    foreach ($checks as $c) {
+        $weight  = $catalog[$c['id']][1] ?? 0;
+        $max    += $weight;
+        $earned += $c['status'] === 'ok' ? $weight : ($c['status'] === 'warn' ? $weight / 2 : 0);
+    }
+    return $max > 0 ? (int) round($earned / $max * 100) : 0;
+}
+
+function swy_check_band(int $score): string
+{
+    return $score >= 85 ? 'good' : ($score >= 60 ? 'mid' : 'low');
+}

@@ -75,5 +75,92 @@ eq('relativ', swy_check_resolve_redirect('https://a.ch/x/y', 'z'), 'https://a.ch
 eq('protokoll-relativ', swy_check_resolve_redirect('https://a.ch/x', '//b.ch/y'), 'https://b.ch/y');
 eq('leer', swy_check_resolve_redirect('https://a.ch/', ''), null);
 
+echo "── HTML-Analyse: gute Seite ──\n";
+$goodCtx = [
+    'html'             => (string) file_get_contents(__DIR__ . '/fixtures/good.html'),
+    'headers'          => [
+        'content-type'              => 'text/html; charset=utf-8',
+        'strict-transport-security' => 'max-age=31536000',
+        'x-content-type-options'    => 'nosniff',
+        'x-frame-options'           => 'DENY',
+        'referrer-policy'           => 'strict-origin-when-cross-origin',
+        'content-encoding'          => 'gzip',
+    ],
+    'ttfbMs'           => 320,
+    'htmlBytes'        => 24 * 1024,
+    'finalUrl'         => 'https://muster.ch/',
+    'httpProbeScheme'  => 'https',
+    'robotsOk'         => true,
+    'robotsHasSitemap' => true,
+    'sitemapOk'        => false,
+    'faviconFileOk'    => false,
+];
+$good = swy_check_analyze($goodCtx);
+eq('gute seite: 19 checks', count($good['checks']), 19);
+$byId = [];
+foreach ($good['checks'] as $c) { $byId[$c['id']] = $c; }
+eq('gute seite: score 100', $good['score'], 100);
+foreach (array_keys(swy_check_catalog()) as $id) {
+    check("gute seite: $id = ok", ($byId[$id]['status'] ?? '') === 'ok');
+}
+eq('title len', $byId['title']['value']['len'], 42);
+eq('img_alt values', $byId['img_alt']['value'], ['total' => 2, 'missing' => 0]);
+check('checks in katalog-reihenfolge', array_keys($byId) === array_keys(swy_check_catalog()));
+
+echo "── HTML-Analyse: schlechte Seite ──\n";
+$badCtx = [
+    'html'             => (string) file_get_contents(__DIR__ . '/fixtures/bad.html'),
+    'headers'          => ['content-type' => 'text/html'],
+    'ttfbMs'           => 2400,
+    'htmlBytes'        => 600 * 1024,
+    'finalUrl'         => 'http://alt.ch/',
+    'httpProbeScheme'  => 'http',
+    'robotsOk'         => false,
+    'robotsHasSitemap' => false,
+    'sitemapOk'        => false,
+    'faviconFileOk'    => false,
+];
+$bad = swy_check_analyze($badCtx);
+$byId = [];
+foreach ($bad['checks'] as $c) { $byId[$c['id']] = $c; }
+eq('https_redirect fail', $byId['https_redirect']['status'], 'fail');
+eq('hsts fail', $byId['hsts']['status'], 'fail');
+eq('clickjacking fail', $byId['clickjacking']['status'], 'fail');
+eq('title warn (zu kurz)', $byId['title']['status'], 'warn');
+eq('meta_description fail', $byId['meta_description']['status'], 'fail');
+eq('h1 warn (mehrere)', $byId['h1']['status'], 'warn');
+eq('h1 count', $byId['h1']['value']['count'], 2);
+eq('img_alt fail', $byId['img_alt']['status'], 'fail');
+eq('img_alt missing', $byId['img_alt']['value']['missing'], 3);
+eq('og_tags fail', $byId['og_tags']['status'], 'fail');
+eq('robots_sitemap fail', $byId['robots_sitemap']['status'], 'fail');
+eq('viewport fail', $byId['viewport']['status'], 'fail');
+eq('favicon warn', $byId['favicon']['status'], 'warn');
+eq('lang_attr fail', $byId['lang_attr']['status'], 'fail');
+eq('compression fail', $byId['compression']['status'], 'fail');
+eq('ttfb fail', $byId['ttfb']['status'], 'fail');
+eq('html_size fail', $byId['html_size']['status'], 'fail');
+eq('impressum fail', $byId['impressum']['status'], 'fail');
+eq('datenschutz fail', $byId['datenschutz']['status'], 'fail');
+check('schlechte seite: score < 15', $bad['score'] < 15);
+
+echo "── Grenzfälle ──\n";
+$warnCtx = $goodCtx;
+$warnCtx['httpProbeScheme'] = 'http'; // https aktiv, aber http leitet nicht um
+$warn = swy_check_analyze($warnCtx);
+$byId = [];
+foreach ($warn['checks'] as $c) { $byId[$c['id']] = $c; }
+eq('https ohne redirect => warn', $byId['https_redirect']['status'], 'warn');
+$noImg = $goodCtx;
+$noImg['html'] = '<!doctype html><html lang="de"><head><title>Ohne Bilder — trotzdem korrekt lang</title></head><body><h1>x</h1></body></html>';
+$byId = [];
+foreach (swy_check_analyze($noImg)['checks'] as $c) { $byId[$c['id']] = $c; }
+eq('keine bilder => img_alt ok', $byId['img_alt']['status'], 'ok');
+
+echo "── Scoring ──\n";
+eq('band good', swy_check_band(85), 'good');
+eq('band mid', swy_check_band(60), 'mid');
+eq('band low', swy_check_band(59), 'low');
+
 echo "\n$total Tests, $fails Fehler\n";
 exit($fails === 0 ? 0 : 1);
