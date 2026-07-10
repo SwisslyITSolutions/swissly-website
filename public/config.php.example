@@ -39,6 +39,13 @@
  *                        PUBLIC_TURNSTILE_SITE_KEY) and this Secret Key (private).
  *                        Leave empty to disable the Turnstile check (honeypot +
  *                        rate-limit still apply).
+ *
+ *   PSI_API_KEY        — (Optional) Google-API-Key fuer PageSpeed Insights
+ *                        (Website-Check, Performance-Karte). Kostenlos:
+ *                        console.cloud.google.com → API «PageSpeed Insights API»
+ *                        aktivieren → Anmeldedaten → API-Schluessel erstellen →
+ *                        Schluessel auf die PSI-API einschraenken. Leer ⇒ die
+ *                        Google-Karte wird im Widget einfach nicht angezeigt.
  */
 
 define('NOTION_TOKEN',       'secret_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
@@ -46,3 +53,4 @@ define('NOTION_LEADS_DB_ID', 'b25acf93-9c56-40f9-b6d1-be29c7a26f44'); // 📨 Le
 define('CONTACT_MAIL_TO',    'info@swisslyit.ch');
 define('TURNSTILE_SECRET',   '0x4AAAAAAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
 // define('TRUSTED_PROXY',   '');
+// define('PSI_API_KEY',     '');

@@ -27,3 +27,7 @@ npm-debug.log*
 # local QA tooling (not part of the site)
 qa.mjs
 .qa-shots/
+
+# Website-Check Laufzeitdaten (nur .htaccess gehoert ins Repo)
+public/check-data/*
+!public/check-data/.htaccess

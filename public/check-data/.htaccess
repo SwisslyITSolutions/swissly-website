@@ -1,0 +1,2 @@
+# Cache/Logs des Website-Checks duerfen NIE ueber HTTP lesbar sein.
+Require all denied
