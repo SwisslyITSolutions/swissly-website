@@ -1,0 +1,394 @@
+---
+/**
+ * Website-Check-Widget: URL-Formular → Fortschritt → Ergebnis (Score-Ring,
+ * Kategorie-Karten, Google-PSI-Karte) → Report-Formular (Lead).
+ * Spricht mit /check-handler.php (JSON). Alle Texte kommen aus dem Dict —
+ * hier steht KEIN sichtbarer Text hartkodiert.
+ */
+import Button from '../ui/Button.astro';
+import Turnstile from '../ui/Turnstile.astro';
+import { localizedPath, type Lang } from '../../i18n/utils';
+import {
+  CATEGORY_ORDER,
+  CHECK_CATEGORY,
+  CHECK_IDS,
+  websiteCheckDe,
+} from '../../data/websiteCheck';
+import { websiteCheckEn } from '../../data/en/websiteCheck';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const dict = lang === 'en' ? websiteCheckEn : websiteCheckDe;
+const ctaHref = localizedPath(lang, '/erstgespraech/');
+const datenschutzHref = '/datenschutzerklaerung/';
+
+const payload = {
+  lang,
+  dict,
+  checkIds: CHECK_IDS,
+  checkCategory: CHECK_CATEGORY,
+  categoryOrder: CATEGORY_ORDER,
+  ctaHref,
+};
+---
+
+<div id="wc-root" class="mx-auto max-w-3xl">
+  <script type="application/json" id="wc-data" set:html={JSON.stringify(payload)} />
+
+  <!-- Eingabe -->
+  <form id="wc-form" method="POST" action="/check-handler.php" class="flex flex-col gap-4" novalidate>
+    <label for="wc-url" class="font-mono text-xs uppercase tracking-wider text-white/70">
+      {dict.ui.urlLabel}
+    </label>
+    <div class="flex flex-col gap-3 sm:flex-row">
+      <input
+        id="wc-url"
+        name="url"
+        type="text"
+        inputmode="url"
+        autocomplete="url"
+        required
+        placeholder={dict.ui.urlPlaceholder}
+        class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none"
+      />
+      <Button variant="primary" type="submit" label={dict.ui.submit} class="shrink-0" />
+    </div>
+    <Turnstile theme="dark" lang={lang} />
+  </form>
+
+  <!-- Fortschritt -->
+  <div id="wc-progress" hidden class="mt-8 rounded-xl border border-white/10 bg-navy-800/60 p-6" aria-live="polite">
+    <p class="font-display text-lg font-bold text-white">{dict.ui.running}</p>
+    <p id="wc-progress-label" class="mt-2 font-mono text-sm text-gold-bright"></p>
+    <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
+      <div id="wc-progress-bar" class="h-full w-0 rounded-full bg-gold transition-all duration-500"></div>
+    </div>
+  </div>
+
+  <!-- Fehler -->
+  <div id="wc-error" hidden role="alert" class="mt-8 rounded-xl border border-red-400/30 bg-red-400/10 p-6">
+    <p id="wc-error-text" class="text-sm leading-relaxed text-red-200"></p>
+    <button id="wc-retry" type="button" class="mt-4 font-mono text-sm text-gold-bright underline hover:text-gold">
+      {dict.ui.retry}
+    </button>
+  </div>
+
+  <!-- Ergebnis -->
+  <section id="wc-result" hidden class="mt-10" aria-live="polite">
+    <div class="flex flex-col items-center gap-6 rounded-2xl border border-white/10 bg-navy-800/60 p-8 sm:flex-row sm:gap-10">
+      <div class="relative h-36 w-36 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90">
+          <circle cx="60" cy="60" r="54" fill="none" stroke-width="8" class="stroke-white/10" />
+          <circle
+            id="wc-ring"
+            cx="60" cy="60" r="54" fill="none" stroke-width="8" stroke-linecap="round"
+            class="stroke-current transition-[stroke-dashoffset] duration-1000 ease-out motion-reduce:transition-none"
+            stroke-dasharray="339.292" stroke-dashoffset="339.292"
+          />
+        </svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center">
+          <span id="wc-score-num" class="font-display text-4xl font-extrabold text-white">0</span>
+          <span class="font-mono text-[10px] uppercase tracking-wider text-white/50">{dict.ui.scoreOf}</span>
+        </div>
+      </div>
+      <div>
+        <p class="font-mono text-xs text-white/50"><span>{dict.ui.resultFor}</span> <span id="wc-final-url" class="break-all text-white/80"></span></p>
+        <h3 id="wc-band-title" class="mt-2 font-display text-2xl font-bold text-white"></h3>
+        <p id="wc-band-text" class="mt-2 text-sm leading-relaxed text-white/70"></p>
+      </div>
+    </div>
+
+    <div id="wc-cats" class="mt-6 grid gap-5"></div>
+
+    <!-- Google PSI -->
+    <div id="wc-psi" hidden class="mt-6 rounded-xl border border-white/10 bg-navy-800/60 p-6">
+      <h3 class="font-display text-base font-bold text-white">{dict.ui.psiTitle}</h3>
+      <div id="wc-psi-body" class="mt-3 text-sm text-white/70">
+        <p class="animate-pulse font-mono text-sm text-white/50">{dict.ui.psiLoading}</p>
+      </div>
+    </div>
+
+    <!-- Report / Lead + CTA -->
+    <div class="mt-8 grid gap-5 lg:grid-cols-2">
+      <div class="rounded-xl border border-gold/30 bg-gold/10 p-6">
+        <h3 class="font-display text-base font-bold text-white">{dict.ui.reportTitle}</h3>
+        <p class="mt-2 text-sm leading-relaxed text-white/70">{dict.ui.reportText}</p>
+        <form id="wc-report-form" class="mt-4 flex flex-col gap-3" novalidate>
+          <label for="wc-email" class="sr-only">{dict.ui.emailLabel}</label>
+          <input
+            id="wc-email" name="email" type="email" required placeholder={dict.ui.emailLabel}
+            class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none"
+          />
+          <label for="wc-name" class="sr-only">{dict.ui.nameLabel}</label>
+          <input
+            id="wc-name" name="name" type="text" placeholder={dict.ui.nameLabel}
+            class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none"
+          />
+          <input type="text" name="company_url" value="" class="hidden" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none" />
+          <Button variant="primary" type="submit" label={dict.ui.reportSubmit} />
+          <p class="text-xs leading-relaxed text-white/50">
+            {dict.ui.reportConsent}
+            <a href={datenschutzHref} class="underline hover:text-white">Datenschutz</a>
+          </p>
+        </form>
+        <p id="wc-report-success" hidden class="mt-4 rounded-md border border-gold/40 bg-navy-900/60 px-4 py-3 text-sm text-gold-bright"></p>
+        <p id="wc-report-error" hidden role="alert" class="mt-3 text-sm text-red-300"></p>
+      </div>
+      <div class="flex flex-col items-start justify-center rounded-xl border border-white/10 bg-navy-800/60 p-6">
+        <h3 class="font-display text-base font-bold text-white">{dict.ui.ctaTitle}</h3>
+        <Button href={ctaHref} variant="outline" label={dict.ui.ctaButton} class="mt-4" />
+        <button id="wc-again" type="button" class="mt-4 font-mono text-sm text-white/60 underline hover:text-gold-bright">
+          {dict.ui.checkAnother}
+        </button>
+      </div>
+    </div>
+
+    <p class="mt-6 text-xs leading-relaxed text-white/40">{dict.ui.disclaimer}</p>
+  </section>
+</div>
+
+<script>
+  import { fillTemplate } from '../../data/websiteCheck';
+
+  type Status = 'ok' | 'warn' | 'fail';
+  interface CheckResult { id: string; status: Status; value: Record<string, unknown> }
+  interface AnalyzePayload {
+    ok: boolean; error?: string; score?: number; band?: 'good' | 'mid' | 'low';
+    finalUrl?: string; checks?: CheckResult[]; psiAvailable?: boolean;
+  }
+
+  const root = document.getElementById('wc-root');
+  const dataEl = document.getElementById('wc-data');
+  if (root && dataEl) {
+    const cfg = JSON.parse(dataEl.textContent || '{}');
+    const dict = cfg.dict;
+    const endpoint = '/check-handler.php';
+
+    const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const form = el<HTMLFormElement>('wc-form');
+    const urlInput = el<HTMLInputElement>('wc-url');
+    const progress = el<HTMLDivElement>('wc-progress');
+    const progressLabel = el<HTMLParagraphElement>('wc-progress-label');
+    const progressBar = el<HTMLDivElement>('wc-progress-bar');
+    const errorBox = el<HTMLDivElement>('wc-error');
+    const errorText = el<HTMLParagraphElement>('wc-error-text');
+    const result = el<HTMLElement>('wc-result');
+    const ring = el<HTMLElement>('wc-ring');
+    const scoreNum = el<HTMLSpanElement>('wc-score-num');
+    const psiCard = el<HTMLDivElement>('wc-psi');
+    const psiBody = el<HTMLDivElement>('wc-psi-body');
+    const reportForm = el<HTMLFormElement>('wc-report-form');
+
+    let currentUrl = '';
+    let progressTimer: ReturnType<typeof setInterval> | undefined;
+
+    const BAND_CLASS = { good: 'text-emerald-400', mid: 'text-amber-400', low: 'text-red-400' } as const;
+    const STATUS_ICON: Record<Status, [string, string]> = {
+      ok: ['✓', 'border-emerald-400/40 bg-emerald-400/10 text-emerald-400'],
+      warn: ['!', 'border-amber-400/40 bg-amber-400/10 text-amber-400'],
+      fail: ['✕', 'border-red-400/40 bg-red-400/10 text-red-400'],
+    };
+
+    function esc(s: string): string {
+      const d = document.createElement('span');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+    function show(node: HTMLElement, on: boolean) { node.hidden = !on; }
+    function errorMessage(code: string): string {
+      return dict.errors[code] || dict.errors.server_error;
+    }
+
+    // Turnstile-Token abwarten (Widget vorhanden) bzw. leer weiterreichen (dev).
+    function getTurnstileToken(): Promise<string> {
+      if (!root!.querySelector('.cf-turnstile')) return Promise.resolve('');
+      return new Promise((resolve) => {
+        const t0 = Date.now();
+        const iv = setInterval(() => {
+          const inp = root!.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
+          if (inp && inp.value) { clearInterval(iv); resolve(inp.value); }
+          else if (Date.now() - t0 > 20000) { clearInterval(iv); resolve(''); }
+        }, 250);
+      });
+    }
+
+    function startProgress() {
+      const labels = (cfg.checkIds as string[]).map((id) => dict.checks[id]?.label || id);
+      let i = 0;
+      show(progress, true);
+      progressLabel.textContent = `${dict.ui.progressOf} ${labels[0]} …`;
+      progressBar.style.width = '4%';
+      progressTimer = setInterval(() => {
+        i = Math.min(i + 1, labels.length - 1);
+        progressLabel.textContent = `${dict.ui.progressOf} ${labels[i]} …`;
+        progressBar.style.width = `${Math.round(((i + 1) / labels.length) * 92)}%`;
+      }, 350);
+    }
+    function stopProgress() {
+      if (progressTimer) clearInterval(progressTimer);
+      progressTimer = undefined;
+      show(progress, false);
+    }
+
+    function renderResult(p: AnalyzePayload) {
+      const score = p.score ?? 0;
+      const band = p.band ?? 'low';
+      scoreNum.textContent = String(score);
+      el<HTMLSpanElement>('wc-final-url').textContent = p.finalUrl ?? currentUrl;
+      el<HTMLHeadingElement>('wc-band-title').textContent = dict.bands[band].title;
+      el<HTMLParagraphElement>('wc-band-text').textContent = dict.bands[band].text;
+      ring.classList.remove(...Object.values(BAND_CLASS));
+      ring.classList.add(BAND_CLASS[band]);
+      const C = 339.292;
+      requestAnimationFrame(() => ring.setAttribute('stroke-dashoffset', String(C * (1 - score / 100))));
+
+      const byCat: Record<string, CheckResult[]> = {};
+      for (const c of p.checks ?? []) {
+        const cat = cfg.checkCategory[c.id];
+        if (!cat || !dict.checks[c.id]) continue; // unbekannte IDs still ignorieren
+        (byCat[cat] ??= []).push(c);
+      }
+      const cats = el<HTMLDivElement>('wc-cats');
+      cats.innerHTML = (cfg.categoryOrder as string[])
+        .filter((cat) => byCat[cat]?.length)
+        .map((cat) => {
+          const rows = byCat[cat]
+            .map((c) => {
+              const copy = dict.checks[c.id];
+              const [icon, chip] = STATUS_ICON[c.status] ?? STATUS_ICON.fail;
+              const statusText = fillTemplate(copy[c.status] ?? '', c.value ?? {});
+              const rec = c.status !== 'ok'
+                ? `<p class="mt-1 text-sm leading-relaxed text-white/50">${esc(copy.recommendation)}</p>`
+                : '';
+              return `
+                <li class="flex gap-4 border-t border-white/5 py-4 first:border-t-0 first:pt-0 last:pb-0">
+                  <span aria-hidden="true" class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-sm ${chip}">${icon}</span>
+                  <div>
+                    <p class="font-display text-sm font-bold text-white">${esc(copy.label)}
+                      <span class="sr-only">: ${c.status}</span></p>
+                    <p class="mt-1 text-sm leading-relaxed text-white/70">${esc(statusText)}</p>
+                    ${rec}
+                  </div>
+                </li>`;
+            })
+            .join('');
+          return `
+            <section class="rounded-xl border border-white/10 bg-navy-800/60 p-6">
+              <h3 class="font-mono text-xs uppercase tracking-wider text-gold-bright">${esc(dict.categories[cat])}</h3>
+              <ul class="mt-4">${rows}</ul>
+            </section>`;
+        })
+        .join('');
+
+      show(result, true);
+      if (p.psiAvailable) {
+        show(psiCard, true);
+        void loadPsi();
+      }
+      result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function loadPsi() {
+      try {
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), 55000);
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          body: new URLSearchParams({ action: 'psi', url: currentUrl }),
+          signal: ctl.signal,
+        });
+        clearTimeout(to);
+        const p = await res.json();
+        if (!p.ok || p.performance === null || p.performance === undefined) throw new Error('psi');
+        const perfBand = p.performance >= 90 ? 'good' : p.performance >= 50 ? 'mid' : 'low';
+        const rows: string[] = [
+          `<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiScoreLabel)}</dt>
+           <dd class="mt-1 font-display text-3xl font-extrabold ${BAND_CLASS[perfBand as keyof typeof BAND_CLASS]}">${p.performance}<span class="text-sm text-white/40">/100</span></dd></div>`,
+        ];
+        if (p.lcpMs != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiLcp)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${(p.lcpMs / 1000).toFixed(1)} s</dd></div>`);
+        if (p.cls != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiCls)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${p.cls}</dd></div>`);
+        if (p.inpMs != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiInp)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${p.inpMs} ms</dd></div>`);
+        psiBody.innerHTML = `<dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">${rows.join('')}</dl>`;
+      } catch {
+        psiBody.innerHTML = `<p class="text-sm text-white/50">${esc(errorMessage('psi_unavailable'))}</p>`;
+      }
+    }
+
+    async function startCheck() {
+      const raw = urlInput.value.trim();
+      if (!raw) { urlInput.focus(); return; }
+      currentUrl = raw;
+      show(errorBox, false);
+      show(result, false);
+      form.querySelector('button[type="submit"]')?.setAttribute('disabled', 'true');
+      startProgress();
+      try {
+        const token = await getTurnstileToken();
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          body: new URLSearchParams({ action: 'analyze', url: raw, 'cf-turnstile-response': token }),
+        });
+        const p: AnalyzePayload = res.status === 429 ? { ok: false, error: 'rate_limited' } : await res.json();
+        stopProgress();
+        if (!p.ok) {
+          errorText.textContent = errorMessage(p.error || 'server_error');
+          show(errorBox, true);
+        } else {
+          currentUrl = p.finalUrl ?? raw;
+          renderResult(p);
+        }
+      } catch {
+        stopProgress();
+        errorText.textContent = errorMessage('server_error');
+        show(errorBox, true);
+      } finally {
+        form.querySelector('button[type="submit"]')?.removeAttribute('disabled');
+        (window as { turnstile?: { reset?: () => void } }).turnstile?.reset?.();
+      }
+    }
+
+    form.addEventListener('submit', (e) => { e.preventDefault(); void startCheck(); });
+    el<HTMLButtonElement>('wc-retry').addEventListener('click', () => { show(errorBox, false); void startCheck(); });
+    el<HTMLButtonElement>('wc-again').addEventListener('click', () => {
+      show(result, false);
+      urlInput.value = '';
+      urlInput.focus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    reportForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = el<HTMLInputElement>('wc-email').value.trim();
+      const name = el<HTMLInputElement>('wc-name').value.trim();
+      const honeypot = reportForm.querySelector<HTMLInputElement>('input[name="company_url"]')?.value ?? '';
+      const reportError = el<HTMLParagraphElement>('wc-report-error');
+      show(reportError, false);
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          body: new URLSearchParams({
+            action: 'report', url: currentUrl, email, name, lang: cfg.lang, company_url: honeypot,
+          }),
+        });
+        const p = res.status === 429 ? { ok: false, error: 'rate_limited' } : await res.json();
+        if (!p.ok) throw new Error(p.error || 'server_error');
+        show(reportForm, false);
+        const ok = el<HTMLParagraphElement>('wc-report-success');
+        ok.textContent = dict.ui.reportSuccess;
+        show(ok, true);
+      } catch (err) {
+        reportError.textContent = errorMessage(err instanceof Error ? err.message : 'server_error');
+        show(reportError, true);
+      }
+    });
+
+    // Autostart via ?url=… (Startseiten-Teaser)
+    const preset = new URLSearchParams(location.search).get('url');
+    if (preset) {
+      urlInput.value = preset;
+      void startCheck();
+    }
+  }
+</script>
