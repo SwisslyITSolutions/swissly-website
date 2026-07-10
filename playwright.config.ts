@@ -4,4 +4,10 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4321',
   },
+  webServer: {
+    command: 'npm run dev',
+    url: 'http://localhost:4321',
+    reuseExistingServer: true,
+    timeout: 60_000,
+  },
 });

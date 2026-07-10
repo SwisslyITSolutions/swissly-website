@@ -202,6 +202,9 @@ const payload = {
     }
 
     // Turnstile-Token abwarten (Widget vorhanden) bzw. leer weiterreichen (dev).
+    // Existiert das versteckte Token-Feld nach 3 s gar nicht, kam das Widget nie
+    // hoch (Adblocker, offline, ungueltige Domain) — dann ohne Token weiter; der
+    // Server antwortet in dem Fall mit turnstile_failed statt endlos zu warten.
     function getTurnstileToken(): Promise<string> {
       if (!root!.querySelector('.cf-turnstile')) return Promise.resolve('');
       return new Promise((resolve) => {
@@ -209,6 +212,7 @@ const payload = {
         const iv = setInterval(() => {
           const inp = root!.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
           if (inp && inp.value) { clearInterval(iv); resolve(inp.value); }
+          else if (!inp && Date.now() - t0 > 3000) { clearInterval(iv); resolve(''); }
           else if (Date.now() - t0 > 20000) { clearInterval(iv); resolve(''); }
         }, 250);
       });
