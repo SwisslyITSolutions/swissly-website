@@ -137,7 +137,8 @@ switch ($action) {
         swy_wc_analyze($ip, $dataDir, (string) $turnstileSecret, (string) $psiKey);
         // swy_wc_analyze beendet den Request immer selbst.
     case 'psi':
-        swy_wc_json(['ok' => false, 'error' => 'psi_unavailable']); // Task 6 ersetzt diesen Zweig
+        swy_wc_psi($ip, $dataDir, (string) $psiKey);
+        // beendet den Request selbst
     case 'report':
         swy_wc_json(['ok' => false, 'error' => 'server_error']);    // Task 7 ersetzt diesen Zweig
     default:
@@ -196,6 +197,77 @@ function swy_wc_analyze(string $ip, string $dataDir, string $turnstileSecret, st
     ], JSON_UNESCAPED_SLASHES) . "\n";
     file_put_contents($dataDir . '/logs/checks-' . date('Y-m') . '.jsonl', $logLine, FILE_APPEND | LOCK_EX);
 
+    echo $json;
+    exit;
+}
+
+// ─── action=psi ───────────────────────────────────────────────────────────────
+// Serverseitiger Proxy zur PageSpeed-Insights-API: der API-Key bleibt auf dem
+// Server, das Ergebnis wird 24 h pro URL gecacht (Quota-Schutz). PSI laeuft nur
+// fuer URLs, die bereits analysiert wurden (Analyze-Cache vorhanden).
+function swy_wc_psi(string $ip, string $dataDir, string $psiKey): never
+{
+    swy_wc_rate_limit('psi', 10, 600, $ip);
+
+    $norm = swy_check_normalize_url((string) ($_POST['url'] ?? ''));
+    if ($norm === null) {
+        swy_wc_json(['ok' => false, 'error' => 'invalid_url']);
+    }
+    if ($psiKey === '') {
+        swy_wc_json(['ok' => false, 'error' => 'psi_unavailable']);
+    }
+    if (!is_file($dataDir . '/cache/an_' . md5($norm) . '.json')) {
+        swy_wc_json(['ok' => false, 'error' => 'not_analyzed']);
+    }
+
+    $cacheFile = $dataDir . '/cache/psi_' . md5($norm) . '.json';
+    if (is_file($cacheFile) && time() - filemtime($cacheFile) < 86400) {
+        echo (string) file_get_contents($cacheFile);
+        exit;
+    }
+
+    $api = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed'
+        . '?url=' . rawurlencode($norm)
+        . '&strategy=mobile&category=performance&key=' . rawurlencode($psiKey);
+    $ch = curl_init($api);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT        => 50, // PSI braucht oft 15–40 s
+    ]);
+    $body = curl_exec($ch);
+    $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($body === false || $http < 200 || $http >= 300) {
+        error_log('[check-handler] PSI HTTP ' . $http);
+        swy_wc_json(['ok' => false, 'error' => 'psi_unavailable']);
+    }
+    $data = json_decode((string) $body, true);
+    $lr   = is_array($data) ? ($data['lighthouseResult'] ?? null) : null;
+    if (!is_array($lr)) {
+        swy_wc_json(['ok' => false, 'error' => 'psi_unavailable']);
+    }
+
+    $scoreRaw = $lr['categories']['performance']['score'] ?? null;
+    $audits   = $lr['audits'] ?? [];
+    $num      = static function (string $id) use ($audits): ?float {
+        $v = $audits[$id]['numericValue'] ?? null;
+        return is_numeric($v) ? (float) $v : null;
+    };
+    $lcp = $num('largest-contentful-paint');
+    $cls = $num('cumulative-layout-shift');
+    $inp = $num('interaction-to-next-paint');
+
+    $payload = [
+        'ok'          => true,
+        'performance' => is_numeric($scoreRaw) ? (int) round(((float) $scoreRaw) * 100) : null,
+        'lcpMs'       => $lcp !== null ? (int) round($lcp) : null,
+        'cls'         => $cls !== null ? round($cls, 3) : null,
+        'inpMs'       => $inp !== null ? (int) round($inp) : null,
+    ];
+    $json = (string) json_encode($payload, JSON_UNESCAPED_SLASHES);
+    file_put_contents($cacheFile, $json, LOCK_EX);
     echo $json;
     exit;
 }
