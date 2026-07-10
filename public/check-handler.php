@@ -140,7 +140,8 @@ switch ($action) {
         swy_wc_psi($ip, $dataDir, (string) $psiKey);
         // beendet den Request selbst
     case 'report':
-        swy_wc_json(['ok' => false, 'error' => 'server_error']);    // Task 7 ersetzt diesen Zweig
+        swy_wc_report($ip, $dataDir, (string) $notionToken, (string) $notionDbId, (string) $mailTo);
+        // beendet den Request selbst
     default:
         swy_wc_json(['ok' => false, 'error' => 'invalid_action'], 400);
 }
@@ -270,4 +271,221 @@ function swy_wc_psi(string $ip, string $dataDir, string $psiKey): never
     file_put_contents($cacheFile, $json, LOCK_EX);
     echo $json;
     exit;
+}
+
+// ─── Mail-Labels (Kurzbezeichnung pro Check-ID, fuer Report-Mails) ───────────
+function swy_wc_check_labels(string $lang): array
+{
+    $de = [
+        'https_redirect'         => 'HTTPS-Umleitung',
+        'hsts'                   => 'HSTS-Sicherheitsheader',
+        'x_content_type_options' => 'Content-Type-Schutz',
+        'clickjacking'           => 'Clickjacking-Schutz',
+        'referrer_policy'        => 'Referrer-Policy',
+        'title'                  => 'Seitentitel',
+        'meta_description'       => 'Meta-Beschreibung',
+        'h1'                     => 'H1-Überschrift',
+        'img_alt'                => 'Bild-Alternativtexte',
+        'og_tags'                => 'Social-Media-Vorschau',
+        'robots_sitemap'         => 'robots.txt & Sitemap',
+        'viewport'               => 'Mobile Darstellung',
+        'favicon'                => 'Favicon',
+        'lang_attr'              => 'Sprachangabe',
+        'compression'            => 'Komprimierung',
+        'ttfb'                   => 'Antwortzeit',
+        'html_size'              => 'Seitengrösse',
+        'impressum'              => 'Impressum',
+        'datenschutz'            => 'Datenschutzerklärung',
+    ];
+    $en = [
+        'https_redirect'         => 'HTTPS redirect',
+        'hsts'                   => 'HSTS security header',
+        'x_content_type_options' => 'Content-type protection',
+        'clickjacking'           => 'Clickjacking protection',
+        'referrer_policy'        => 'Referrer policy',
+        'title'                  => 'Page title',
+        'meta_description'       => 'Meta description',
+        'h1'                     => 'H1 heading',
+        'img_alt'                => 'Image alt texts',
+        'og_tags'                => 'Social media preview',
+        'robots_sitemap'         => 'robots.txt & sitemap',
+        'viewport'               => 'Mobile rendering',
+        'favicon'                => 'Favicon',
+        'lang_attr'              => 'Language attribute',
+        'compression'            => 'Compression',
+        'ttfb'                   => 'Response time',
+        'html_size'              => 'Page size',
+        'impressum'              => 'Legal notice',
+        'datenschutz'            => 'Privacy policy',
+    ];
+    return $lang === 'en' ? $en : $de;
+}
+
+// ─── action=report ───────────────────────────────────────────────────────────
+function swy_wc_report(string $ip, string $dataDir, string $notionToken, string $notionDbId, string $mailTo): never
+{
+    // Honeypot: Bots bekommen dieselbe Erfolgsantwort, aber keine Nebenwirkung.
+    if (!empty($_POST['company_url'])) {
+        swy_wc_json(['ok' => true]);
+    }
+    swy_wc_rate_limit('rp', 3, 600, $ip);
+
+    $norm = swy_check_normalize_url((string) ($_POST['url'] ?? ''));
+    if ($norm === null) {
+        swy_wc_json(['ok' => false, 'error' => 'invalid_url']);
+    }
+    $email = trim((string) ($_POST['email'] ?? ''));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        swy_wc_json(['ok' => false, 'error' => 'invalid_email']);
+    }
+    $email = mb_substr($email, 0, 254, 'UTF-8');
+    $name  = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 200, 'UTF-8');
+    $lang  = (($_POST['lang'] ?? '') === 'en') ? 'en' : 'de';
+
+    // Ergebnis aus dem Analyze-Cache — dem Client-Payload wird NICHT vertraut.
+    $cacheFile = $dataDir . '/cache/an_' . md5($norm) . '.json';
+    $result    = null;
+    if (is_file($cacheFile) && time() - filemtime($cacheFile) < 3600) {
+        $result = json_decode((string) file_get_contents($cacheFile), true);
+    }
+    if (!is_array($result)) {
+        $g = swy_check_gather($norm);
+        if (!$g['ok']) {
+            swy_wc_json(['ok' => false, 'error' => (string) $g['error']]);
+        }
+        $res    = swy_check_analyze($g['ctx']);
+        $result = [
+            'score' => $res['score'], 'band' => swy_check_band($res['score']),
+            'finalUrl' => $g['ctx']['finalUrl'], 'checks' => $res['checks'],
+        ];
+    }
+
+    $score    = (int) ($result['score'] ?? 0);
+    $finalUrl = (string) ($result['finalUrl'] ?? $norm);
+    $host     = (string) (parse_url($finalUrl, PHP_URL_HOST) ?: $finalUrl);
+
+    // Top-3-Befunde: fails nach Katalog-Gewicht absteigend.
+    $catalog = swy_check_catalog();
+    $fails   = array_values(array_filter((array) ($result['checks'] ?? []), static fn(array $c): bool => ($c['status'] ?? '') === 'fail'));
+    usort($fails, static fn(array $a, array $b): int => ($catalog[$b['id']][1] ?? 0) <=> ($catalog[$a['id']][1] ?? 0));
+    $labels   = swy_wc_check_labels($lang);
+    $labelsDe = swy_wc_check_labels('de');
+    $top      = array_map(static fn(array $c): string => $labels[$c['id']] ?? (string) $c['id'], array_slice($fails, 0, 3));
+    $topDe    = array_map(static fn(array $c): string => $labelsDe[$c['id']] ?? (string) $c['id'], array_slice($fails, 0, 3));
+
+    // 1) Notion-Lead (non-blocking, Muster wie contact-handler)
+    if ($notionToken !== '' && $notionDbId !== '') {
+        $payload = [
+            'parent'     => ['database_id' => $notionDbId],
+            'properties' => [
+                'Lead'          => ['title' => [['text' => ['content' => $name !== '' ? $name : $host]]]],
+                'E-Mail'        => ['email' => $email],
+                'Nachricht'     => ['rich_text' => [['text' => ['content' =>
+                    'Website-Check für ' . $finalUrl . ' — Score ' . $score . '/100'
+                    . ($topDe !== [] ? "\nTop-Befunde: " . implode(', ', $topDe) : ''),
+                ]]]],
+                'Status'        => ['select' => ['name' => 'Neu']],
+                'Quelle'        => ['select' => ['name' => 'Website-Check']],
+                'Eingangsdatum' => ['date' => ['start' => date('c')]],
+                'Notizen'       => ['rich_text' => [['text' => ['content' => 'Sprache: ' . $lang . ' · IP: ' . $ip]]]],
+            ],
+        ];
+        $ch = curl_init('https://api.notion.com/v1/pages');
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $notionToken,
+                'Notion-Version: 2022-06-28',
+                'Content-Type: application/json',
+            ],
+            CURLOPT_POSTFIELDS     => (string) json_encode($payload),
+        ]);
+        $resp = curl_exec($ch);
+        if ($resp === false) {
+            error_log('[check-handler] Notion curl_exec failed: ' . curl_error($ch));
+        } else {
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            if ($code < 200 || $code >= 300) {
+                error_log('[check-handler] Notion API HTTP ' . $code . ': ' . $resp);
+            }
+        }
+        curl_close($ch);
+    }
+
+    $mailHeaders = implode("\r\n", [
+        'From: noreply@swisslyit.ch',
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit',
+        'X-Mailer: PHP/' . PHP_VERSION,
+    ]);
+    $enc = static fn(string $s): string => '=?UTF-8?B?' . base64_encode($s) . '?=';
+
+    // 2) Interne Benachrichtigung
+    if ($mailTo !== '') {
+        $body = implode("\n", [
+            'Neuer Website-Check-Lead via swisslyit.ch',
+            str_repeat('─', 45),
+            'Website:  ' . $finalUrl,
+            'Score:    ' . $score . '/100',
+            'Top-Befunde: ' . ($topDe !== [] ? implode(', ', $topDe) : '—'),
+            'Name:     ' . ($name !== '' ? $name : '—'),
+            'E-Mail:   ' . $email,
+            'Sprache:  ' . $lang,
+            '',
+            'IP:   ' . $ip,
+            'Zeit: ' . date('d.m.Y H:i:s T'),
+        ]);
+        // @: JSON-Body darf nie durch mail()-Warnungen verschmutzt werden (z.B. dev ohne Mailserver).
+        if (@mail($mailTo, $enc('[Swissly] Website-Check-Lead: ' . $host . ' (' . $score . '/100)'), $body, $mailHeaders . "\r\nReply-To: " . $email) === false) {
+            error_log('[check-handler] mail() intern fehlgeschlagen');
+        }
+    }
+
+    // 3) Report-Mail an den Besucher (DE/EN)
+    $cta = $lang === 'en' ? 'https://swisslyit.ch/en/erstgespraech/' : 'https://swisslyit.ch/erstgespraech/';
+    if ($lang === 'en') {
+        $subject = 'Your website check: ' . $host . ' — ' . $score . '/100';
+        $body    = implode("\n", [
+            'Hello' . ($name !== '' ? ' ' . $name : '') . ',',
+            '',
+            'Thank you for using the Swissly website check.',
+            '',
+            'Result for ' . $finalUrl . ': ' . $score . '/100 points.',
+            $top !== [] ? 'Biggest improvement areas: ' . implode(', ', $top) . '.' : 'No critical findings — nice!',
+            '',
+            'This is an automated analysis and no legal advice. In a free intro',
+            'call we are happy to walk you through the findings and what they',
+            'mean for your business: ' . $cta,
+            '',
+            'Best regards',
+            'Swissly IT Solutions, Ebikon LU',
+            'info@swisslyit.ch · https://swisslyit.ch',
+        ]);
+    } else {
+        $subject = 'Ihr Website-Check: ' . $host . ' — ' . $score . '/100';
+        $body    = implode("\n", [
+            'Guten Tag' . ($name !== '' ? ' ' . $name : '') . ',',
+            '',
+            'Danke, dass Sie den Swissly Website-Check genutzt haben.',
+            '',
+            'Ergebnis für ' . $finalUrl . ': ' . $score . '/100 Punkten.',
+            $top !== [] ? 'Grösste Verbesserungspotenziale: ' . implode(', ', $top) . '.' : 'Keine kritischen Befunde — sehr gut!',
+            '',
+            'Dies ist eine automatisierte Analyse und keine Rechtsberatung.',
+            'In einem kostenlosen Erstgespräch erklären wir Ihnen gerne, was die',
+            'Befunde für Ihren Betrieb bedeuten: ' . $cta,
+            '',
+            'Freundliche Grüsse',
+            'Swissly IT Solutions, Ebikon LU',
+            'info@swisslyit.ch · https://swisslyit.ch',
+        ]);
+    }
+    if (@mail($email, $enc($subject), $body, $mailHeaders) === false) {
+        error_log('[check-handler] Report-Mail an Besucher fehlgeschlagen');
+    }
+
+    swy_wc_json(['ok' => true]);
 }
