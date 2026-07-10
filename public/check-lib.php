@@ -311,3 +311,161 @@ function swy_check_band(int $score): string
 {
     return $score >= 85 ? 'good' : ($score >= 60 ? 'mid' : 'low');
 }
+
+// ─── Fetch-Schicht ───────────────────────────────────────────────────────────
+// Ein Request pro Aufruf, Redirects werden MANUELL verfolgt: jede Hop-URL wird
+// neu normalisiert, neu aufgeloest (SSRF-Gate) und die Verbindung per
+// CURLOPT_RESOLVE auf die geprüfte IP gepinnt (DNS-Rebinding-Schutz).
+function swy_check_fetch(string $url, array $opts = []): array
+{
+    $maxBytes     = (int) ($opts['maxBytes'] ?? 1572864); // 1.5 MB
+    $allowPrivate = (bool) ($opts['allowPrivate'] ?? false); // NUR fuer lokale Tests
+    $current      = $url;
+    $redirects    = 0;
+
+    while (true) {
+        $norm = swy_check_normalize_url($current);
+        if ($norm === null) {
+            return ['ok' => false, 'error' => 'invalid_url'];
+        }
+        $p    = parse_url($norm);
+        $host = (string) $p['host'];
+        $port = isset($p['port']) ? (int) $p['port'] : (($p['scheme'] === 'https') ? 443 : 80);
+
+        $pin = null;
+        if (!$allowPrivate) {
+            $ips = swy_check_resolve_host($host);
+            if ($ips === []) {
+                return ['ok' => false, 'error' => 'blocked_url'];
+            }
+            $pin = $host . ':' . $port . ':' . $ips[0];
+        }
+
+        $headers   = [];
+        $body      = '';
+        $truncated = false;
+        $ch = curl_init($norm);
+        curl_setopt_array($ch, [
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_USERAGENT      => 'SwisslyCheck/1.0 (+https://swisslyit.ch/website-check/)',
+            CURLOPT_ENCODING       => '', // gzip/br anbieten und dekodieren
+            CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$headers): int {
+                $t = trim($line);
+                $i = strpos($t, ':');
+                if ($i !== false) {
+                    $headers[strtolower(substr($t, 0, $i))] = trim(substr($t, $i + 1));
+                }
+                return strlen($line);
+            },
+            CURLOPT_WRITEFUNCTION  => static function ($c, string $chunk) use (&$body, &$truncated, $maxBytes): int {
+                if (strlen($body) + strlen($chunk) > $maxBytes) {
+                    $body .= substr($chunk, 0, $maxBytes - strlen($body));
+                    $truncated = true;
+                    return -1; // Abbruch — curl meldet CURLE_WRITE_ERROR
+                }
+                $body .= $chunk;
+                return strlen($chunk);
+            },
+        ]);
+        if ($pin !== null) {
+            curl_setopt($ch, CURLOPT_RESOLVE, [$pin]);
+        }
+        curl_exec($ch);
+        $errno  = curl_errno($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $ttfb   = (int) round(curl_getinfo($ch, CURLINFO_STARTTRANSFER_TIME) * 1000);
+        curl_close($ch);
+
+        if (!$truncated && $errno !== 0) {
+            if ($errno === CURLE_OPERATION_TIMEDOUT) {
+                return ['ok' => false, 'error' => 'timeout'];
+            }
+            if ($errno === CURLE_COULDNT_RESOLVE_HOST) {
+                return ['ok' => false, 'error' => 'dns_error'];
+            }
+            return ['ok' => false, 'error' => 'unreachable'];
+        }
+
+        if ($status >= 300 && $status < 400 && isset($headers['location'])) {
+            if (++$redirects > 5) {
+                return ['ok' => false, 'error' => 'unreachable'];
+            }
+            $next = swy_check_resolve_redirect($norm, $headers['location']);
+            if ($next === null) {
+                return ['ok' => false, 'error' => 'unreachable'];
+            }
+            $current = $next;
+            continue;
+        }
+
+        return [
+            'ok' => true, 'error' => null, 'status' => $status, 'headers' => $headers,
+            'body' => $body, 'ttfbMs' => $ttfb, 'bytes' => strlen($body),
+            'finalUrl' => $norm, 'redirects' => $redirects, 'truncated' => $truncated,
+        ];
+    }
+}
+
+// ─── Orchestrierung: alles einsammeln, was die Analyse braucht ──────────────
+function swy_check_gather(string $inputUrl, array $opts = []): array
+{
+    $main = swy_check_fetch($inputUrl, $opts);
+    if (!$main['ok']) {
+        return $main;
+    }
+    if ($main['status'] >= 400) {
+        return ['ok' => false, 'error' => 'unreachable'];
+    }
+    $ct = strtolower((string) ($main['headers']['content-type'] ?? ''));
+    if ($ct !== '' && !str_contains($ct, 'html')) {
+        return ['ok' => false, 'error' => 'not_html'];
+    }
+
+    $p      = parse_url($main['finalUrl']);
+    $origin = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
+    $small  = ['maxBytes' => 131072] + $opts;
+
+    // Landet http:// auf https? (nur relevant, wenn die Seite selbst https ist)
+    $probeScheme = 'http';
+    if ($p['scheme'] === 'https') {
+        $probe = swy_check_fetch('http://' . $p['host'] . '/', ['maxBytes' => 65536] + $opts);
+        // 'none' = Port 80 antwortet gar nicht — kein Klartext-Zugang, gilt als ok.
+        $probeScheme = $probe['ok']
+            ? (str_starts_with((string) $probe['finalUrl'], 'https://') ? 'https' : 'http')
+            : 'none';
+    }
+
+    $robots           = swy_check_fetch($origin . '/robots.txt', $small);
+    $robotsOk         = $robots['ok'] && $robots['status'] === 200
+        && str_contains(strtolower((string) ($robots['headers']['content-type'] ?? 'text/plain')), 'text');
+    $robotsHasSitemap = $robotsOk && preg_match('~^\s*sitemap\s*:~im', $robots['body']) === 1;
+
+    $sitemapOk = false;
+    if (!$robotsHasSitemap) {
+        $sm        = swy_check_fetch($origin . '/sitemap.xml', $small);
+        $sitemapOk = $sm['ok'] && $sm['status'] === 200;
+    }
+
+    // favicon.ico nur anfragen, wenn das HTML keinerlei icon-Link enthaelt.
+    $faviconFileOk = false;
+    if (stripos($main['body'], 'icon') === false) {
+        $fav           = swy_check_fetch($origin . '/favicon.ico', $small);
+        $faviconFileOk = $fav['ok'] && $fav['status'] === 200;
+    }
+
+    return ['ok' => true, 'ctx' => [
+        'html'             => $main['body'],
+        'headers'          => $main['headers'],
+        'ttfbMs'           => $main['ttfbMs'],
+        'htmlBytes'        => $main['bytes'],
+        'finalUrl'         => $main['finalUrl'],
+        'httpProbeScheme'  => $probeScheme,
+        'robotsOk'         => $robotsOk,
+        'robotsHasSitemap' => $robotsHasSitemap,
+        'sitemapOk'        => $sitemapOk,
+        'faviconFileOk'    => $faviconFileOk,
+    ]];
+}
