@@ -1,0 +1,63 @@
+---
+/**
+ * Startseiten-Teaser fuer den Website-Check: schmale Sektion mit URL-Feld.
+ * Bewusst OHNE JavaScript: GET-Formular auf die Check-Seite, das Widget dort
+ * startet ueber den ?url=-Parameter automatisch.
+ */
+import Button from '../ui/Button.astro';
+import Eyebrow from '../ui/Eyebrow.astro';
+import { getLang, localizedPath, type Lang } from '../../i18n/utils';
+
+interface Props {
+  lang?: Lang;
+}
+const { lang = getLang(Astro) } = Astro.props;
+const checkHref = localizedPath(lang, '/website-check/');
+
+const copy = {
+  de: {
+    eyebrow: 'website-check',
+    heading: 'Wie gut ist Ihre Website?',
+    text: 'Kostenloser Sofort-Check: Sicherheit, Google-Sichtbarkeit, Ladezeit, Mobile und Schweizer Rechtspflichten — Ergebnis in rund 30 Sekunden.',
+    label: 'Adresse Ihrer Website',
+    placeholder: 'www.ihrefirma.ch',
+    submit: 'Jetzt prüfen',
+  },
+  en: {
+    eyebrow: 'website check',
+    heading: 'How good is your website?',
+    text: 'Free instant check: security, Google visibility, loading speed, mobile and Swiss legal requirements — results in about 30 seconds.',
+    label: 'Your website address',
+    placeholder: 'www.yourcompany.ch',
+    submit: 'Check now',
+  },
+}[lang];
+---
+
+<section id="wc-teaser" class="relative overflow-hidden bg-navy-800">
+  <div class="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gold/5 blur-[120px]" aria-hidden="true"></div>
+  <div class="container-x relative py-16 md:py-20">
+    <div class="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16" data-reveal>
+      <div>
+        <Eyebrow>{copy.eyebrow}</Eyebrow>
+        <h2 class="mt-4 font-display text-3xl font-bold tracking-tight text-white md:text-4xl">
+          {copy.heading}
+        </h2>
+        <p class="mt-4 max-w-xl text-lg leading-relaxed text-white/70">{copy.text}</p>
+      </div>
+      <form method="GET" action={checkHref} class="flex flex-col gap-3 sm:flex-row lg:justify-end">
+        <label for="wc-teaser-url" class="sr-only">{copy.label}</label>
+        <input
+          id="wc-teaser-url"
+          name="url"
+          type="text"
+          inputmode="url"
+          required
+          placeholder={copy.placeholder}
+          class="w-full rounded-md border border-white/15 bg-navy-900 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none sm:max-w-xs"
+        />
+        <Button variant="primary" type="submit" label={copy.submit} class="shrink-0" />
+      </form>
+    </div>
+  </div>
+</section>

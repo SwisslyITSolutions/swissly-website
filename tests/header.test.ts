@@ -6,9 +6,10 @@ test('Header renders nav labels, CTA and accessible nav landmark', async () => {
   const c = await AstroContainer.create();
   const html = await c.renderToString(Header);
 
-  for (const label of ['Leistungen', 'Über uns', 'FAQ', 'Kontakt']) {
+  for (const label of ['Leistungen', 'Website-Check', 'Über uns', 'FAQ', 'Kontakt']) {
     expect(html).toContain(label);
   }
+  expect(html).toContain('href="/website-check/"');
   expect(html).toContain('Erstgespräch anfragen');
   expect(html).toContain('href="/erstgespraech/"');
   expect(html).toContain('aria-label="Hauptnavigation"');

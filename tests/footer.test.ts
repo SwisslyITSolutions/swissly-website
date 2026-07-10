@@ -14,6 +14,8 @@ test('Footer renders legal links, tagline, cookie trigger and copyright', async 
   expect(html).toContain('href="/impressum/"');
   expect(html).toContain('href="/datenschutzerklaerung/"');
   expect(html).toContain('href="/agb/"');
+  expect(html).toContain('href="/website-check/"');
+  expect(html).toContain('Website-Check');
   expect(html).toContain('Digital Innovation & Trust');
   expect(html).toContain('id="cookie-settings"');
   expect(html).toContain('Alle Rechte vorbehalten');

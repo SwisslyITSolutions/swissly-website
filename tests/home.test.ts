@@ -37,3 +37,10 @@ test('home links to the Leistungen overview', async () => {
   const html = await c.renderToString(Index);
   expect(html).toContain('href="/leistungen/"');
 });
+
+test('home teasert den Website-Check', async () => {
+  const c = await AstroContainer.create();
+  const html = decode(await c.renderToString(Index));
+  expect(html).toContain('id="wc-teaser"');
+  expect(html).toContain('action="/website-check/"');
+});
