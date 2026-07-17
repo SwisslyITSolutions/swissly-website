@@ -17,6 +17,7 @@ const copy = {
     intro:
       'Klare Pakete vom One-Pager bis zum Online-Shop, netto und ohne versteckte Kosten. Laufende Betreuung ab CHF 59/Monat.',
     cta: 'Alle Preise & Leistungen',
+    pricePrefix: 'ab',
   },
   en: {
     eyebrow: 'transparent pricing',
@@ -24,6 +25,7 @@ const copy = {
     intro:
       'Clear packages from a one-pager to an online shop, net and with no hidden costs. Ongoing care from CHF 59/month.',
     cta: 'All prices & services',
+    pricePrefix: 'from',
   },
 }[lang];
 ---
@@ -59,7 +61,7 @@ const copy = {
               <span class="font-display text-sm font-bold text-ink">{pkg.name}</span>
               <span class="mt-1 text-xs text-muted">{pkg.tagline}</span>
               <div class="mt-4 flex items-baseline gap-1">
-                <span class="font-mono text-xs text-gold-ink">CHF</span>
+                <span class="font-mono text-xs text-gold-ink">{copy.pricePrefix} CHF</span>
                 <span class="font-display text-2xl font-extrabold tracking-tight text-ink">
                   {pkg.price}
                 </span>
