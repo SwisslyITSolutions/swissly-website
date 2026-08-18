@@ -1,13 +1,28 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const PAGES = ['/', '/leistungen/', '/kontakt/', '/faq/'];
+const PAGES = [
+  '/',
+  '/leistungen/',
+  '/kontakt/',
+  '/faq/',
+  '/ueber-uns/',
+  '/erstgespraech/',
+  '/website-check/',
+  '/en/',
+];
 
 for (const path of PAGES) {
   test(`a11y: ${path} — no critical/serious axe violations`, async ({ page }) => {
-    await page.goto(path);
-    // Wait for content to render
-    await page.waitForLoadState('networkidle');
+    // 'load' instead of 'networkidle': the Turnstile widget keeps a blob: request
+    // open on form pages, so networkidle never settles and the test times out.
+    await page.goto(path, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    // Force scroll-reveal content visible — otherwise axe skips everything below
+    // the fold (opacity: 0) and contrast issues there go unnoticed.
+    await page.addStyleTag({
+      content: '.js-reveal [data-reveal]{opacity:1!important;transform:none!important}',
+    });
 
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])

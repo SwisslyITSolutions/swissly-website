@@ -90,7 +90,7 @@ const related = services.filter((s) => s.slug !== service.slug).slice(0, 3);
 >
   <!-- Header -->
   <PageHero eyebrow={service.eyebrow} title={service.title} intro={service.intro}>
-    <nav slot="breadcrumb" class="mb-8 font-mono text-xs text-white/40" aria-label={copy.breadcrumbAria}>
+    <nav slot="breadcrumb" class="mb-8 font-mono text-xs text-white/50" aria-label={copy.breadcrumbAria}>
       <a href={leistungenHref} class="transition hover:text-gold-bright">{copy.leistungen}</a>
       <span aria-hidden="true" class="mx-2">/</span>
       <span class="text-white/70">{service.title}</span>

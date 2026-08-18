@@ -51,7 +51,7 @@ const payload = {
         autocomplete="url"
         required
         placeholder={dict.ui.urlPlaceholder}
-        class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none"
+        class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/50 transition focus:border-gold focus:outline-none"
       />
       <Button variant="primary" type="submit" label={dict.ui.submit} class="shrink-0" />
     </div>
@@ -119,12 +119,12 @@ const payload = {
           <label for="wc-email" class="sr-only">{dict.ui.emailLabel}</label>
           <input
             id="wc-email" name="email" type="email" required placeholder={dict.ui.emailLabel}
-            class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none"
+            class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/50 transition focus:border-gold focus:outline-none"
           />
           <label for="wc-name" class="sr-only">{dict.ui.nameLabel}</label>
           <input
             id="wc-name" name="name" type="text" placeholder={dict.ui.nameLabel}
-            class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/40 transition focus:border-gold focus:outline-none"
+            class="w-full rounded-md border border-white/15 bg-navy-800 px-4 py-3 text-sm text-white placeholder-white/50 transition focus:border-gold focus:outline-none"
           />
           <input type="text" name="company_url" value="" class="hidden" aria-hidden="true" tabindex="-1" autocomplete="off" style="display:none" />
           <Button variant="primary" type="submit" label={dict.ui.reportSubmit} />
@@ -145,7 +145,7 @@ const payload = {
       </div>
     </div>
 
-    <p class="mt-6 text-xs leading-relaxed text-white/40">{dict.ui.disclaimer}</p>
+    <p class="mt-6 text-xs leading-relaxed text-white/50">{dict.ui.disclaimer}</p>
   </section>
 </div>
 
@@ -308,12 +308,12 @@ const payload = {
         if (!p.ok || p.performance === null || p.performance === undefined) throw new Error('psi');
         const perfBand = p.performance >= 90 ? 'good' : p.performance >= 50 ? 'mid' : 'low';
         const rows: string[] = [
-          `<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiScoreLabel)}</dt>
-           <dd class="mt-1 font-display text-3xl font-extrabold ${BAND_CLASS[perfBand as keyof typeof BAND_CLASS]}">${p.performance}<span class="text-sm text-white/40">/100</span></dd></div>`,
+          `<div><dt class="font-mono text-xs uppercase tracking-wider text-white/50">${esc(dict.ui.psiScoreLabel)}</dt>
+           <dd class="mt-1 font-display text-3xl font-extrabold ${BAND_CLASS[perfBand as keyof typeof BAND_CLASS]}">${p.performance}<span class="text-sm text-white/50">/100</span></dd></div>`,
         ];
-        if (p.lcpMs != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiLcp)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${(p.lcpMs / 1000).toFixed(1)} s</dd></div>`);
-        if (p.cls != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiCls)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${p.cls}</dd></div>`);
-        if (p.inpMs != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/40">${esc(dict.ui.psiInp)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${p.inpMs} ms</dd></div>`);
+        if (p.lcpMs != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/50">${esc(dict.ui.psiLcp)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${(p.lcpMs / 1000).toFixed(1)} s</dd></div>`);
+        if (p.cls != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/50">${esc(dict.ui.psiCls)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${p.cls}</dd></div>`);
+        if (p.inpMs != null) rows.push(`<div><dt class="font-mono text-xs uppercase tracking-wider text-white/50">${esc(dict.ui.psiInp)}</dt><dd class="mt-1 font-display text-xl font-bold text-white">${p.inpMs} ms</dd></div>`);
         psiBody.innerHTML = `<dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">${rows.join('')}</dl>`;
       } catch {
         psiBody.innerHTML = `<p class="text-sm text-white/50">${esc(errorMessage('psi_unavailable'))}</p>`;
