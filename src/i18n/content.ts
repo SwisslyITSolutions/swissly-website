@@ -20,12 +20,17 @@ import { carePlans as carePlansEn, carePlanNote as carePlanNoteEn } from '../dat
 // Language-dependent site-level strings (German source lives in data/site.ts)
 const siteEn = {
   claim: 'Websites that just work.',
-  ecs: {
-    label: 'Current project',
-    name: site.ecs.name, // proper noun, unchanged
-    text: 'Car dealership and used cars in Ebikon. A modern, fast website (Astro, bilingual), built by Swissly.',
-    url: site.ecs.url,
-  },
+  projectsLabel: 'Current projects',
+  projects: [
+    {
+      ...site.projects[0], // proper noun, url, domain unchanged
+      text: 'Car dealership and used cars in Ebikon. A modern, fast website (Astro, bilingual), built by Swissly.',
+    },
+    {
+      ...site.projects[1],
+      text: 'Body shop and paint shop in Root LU. A one-pager with gallery, customer reviews and a spam-protected contact form, built by Swissly.',
+    },
+  ],
   values: [
     {
       title: 'Clarity',
@@ -53,7 +58,8 @@ const content = {
     carePlans: carePlansDe,
     carePlanNote: carePlanNoteDe,
     claim: site.claim,
-    ecs: site.ecs,
+    projectsLabel: site.projectsLabel,
+    projects: site.projects,
     values: site.values,
   },
   en: {
@@ -66,7 +72,8 @@ const content = {
     carePlans: carePlansEn,
     carePlanNote: carePlanNoteEn,
     claim: siteEn.claim,
-    ecs: siteEn.ecs,
+    projectsLabel: siteEn.projectsLabel,
+    projects: siteEn.projects,
     values: siteEn.values,
   },
 } as const;

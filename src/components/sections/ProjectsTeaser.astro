@@ -1,0 +1,87 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import ecsShot from '../../assets/projekte/ecs-luzern.png';
+import carrosserieRootShot from '../../assets/projekte/carrosserie-root.png';
+import { getLang, type Lang } from '../../i18n/utils';
+import { getContent } from '../../i18n/content';
+import type { Project } from '../../data/site';
+
+interface Props {
+  lang?: Lang;
+}
+const { lang = getLang(Astro) } = Astro.props;
+const { projects, projectsLabel } = getContent(lang);
+const viewLabel = lang === 'en' ? 'View project' : 'Projekt ansehen';
+const openLabel = (name: string) => (lang === 'en' ? `Open ${name} website` : `${name} Website öffnen`);
+
+// Screenshots live in src/assets so Astro can optimize them; map by stable project id.
+const shots: Record<Project['id'], ImageMetadata> = {
+  ecs: ecsShot,
+  'carrosserie-root': carrosserieRootShot,
+};
+---
+
+<section class="relative overflow-hidden bg-navy-900">
+  <div class="container-x py-16 md:py-20">
+    <h2 class="font-mono text-xs font-medium tracking-wider text-gold-bright">
+      <span aria-hidden="true">// </span>{projectsLabel.toLowerCase()}
+    </h2>
+
+    <div class="mt-6 grid gap-6 md:grid-cols-2 md:gap-8">
+      {
+        projects.map((project) => (
+          <article class="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-navy-800 p-6 md:p-8">
+            <div
+              class="pointer-events-none absolute right-0 top-0 h-40 w-40 rounded-full bg-gold/10 blur-3xl"
+              aria-hidden="true"
+            />
+
+            {/* Framed screenshot (links to live site) */}
+            <a
+              href={project.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="group relative block min-w-0 overflow-hidden rounded-lg border border-white/15 bg-navy-900 shadow-xl shadow-black/30 transition duration-200 hover:border-gold/40 hover:shadow-[0_0_40px_-12px_rgba(201,169,106,0.45)]"
+              aria-label={openLabel(project.name)}
+            >
+              {/* Minimal browser chrome */}
+              <div class="flex items-center gap-1.5 border-b border-white/10 bg-navy-800 px-3 py-2">
+                <span class="h-2.5 w-2.5 rounded-full bg-red-500/80" aria-hidden="true" />
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-400/80" aria-hidden="true" />
+                <span class="h-2.5 w-2.5 rounded-full bg-green-500/80" aria-hidden="true" />
+                <span class="ml-2 truncate font-mono text-[11px] text-white/60">{project.domain}</span>
+              </div>
+              <Image
+                src={shots[project.id]}
+                alt={`${project.name} Website`}
+                width={900}
+                format="webp"
+                class="block h-auto w-full"
+              />
+            </a>
+
+            {/* Text */}
+            <div class="relative mt-6 flex min-w-0 flex-1 flex-col">
+              <h3 class="font-display text-xl font-bold tracking-tight text-white md:text-2xl">
+                {project.name}
+              </h3>
+              <p class="mt-3 text-sm leading-relaxed text-white/70">{project.text}</p>
+              <a
+                href={project.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="group mt-auto inline-flex items-center gap-2 pt-6 font-mono text-sm text-gold-bright transition hover:text-gold"
+              >
+                {viewLabel}
+                <span aria-hidden="true" class="transition-transform duration-200 group-hover:translate-x-1">
+                  ↗
+                </span>
+              </a>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>

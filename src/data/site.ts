@@ -20,11 +20,14 @@ export interface Social {
   googleBusiness?: string;
 }
 
-export interface EcsTeaser {
-  label: string;
+export interface Project {
+  /** Stable key — used to map to the screenshot asset in ProjectsTeaser.astro */
+  id: 'ecs' | 'carrosserie-root';
   name: string;
   text: string;
   url: string;
+  /** Domain shown in the browser-chrome bar of the framed screenshot */
+  domain: string;
 }
 
 export interface Value {
@@ -64,12 +67,23 @@ export const site = {
   ] satisfies NavItem[],
   ctaLabel: 'Erstgespräch anfragen',
   ctaHref: '/erstgespraech/',
-  ecs: {
-    label: 'Aktuelles Projekt',
-    name: 'ECS – Errante Car Solutions',
-    text: 'Autohandel und Occasionen in Ebikon. Eine moderne, schnelle Website (Astro, zweisprachig), umgesetzt von Swissly.',
-    url: 'https://ecs-luzern.ch',
-  } satisfies EcsTeaser,
+  projectsLabel: 'Aktuelle Projekte',
+  projects: [
+    {
+      id: 'ecs',
+      name: 'ECS – Errante Car Solutions',
+      text: 'Autohandel und Occasionen in Ebikon. Eine moderne, schnelle Website (Astro, zweisprachig), umgesetzt von Swissly.',
+      url: 'https://ecs-luzern.ch',
+      domain: 'ecs-luzern.ch',
+    },
+    {
+      id: 'carrosserie-root',
+      name: 'Carrosserie Root GmbH',
+      text: 'Carrosserie und Spritzwerk in Root LU. One-Pager mit Galerie, Kundenstimmen und spamgeschütztem Kontaktformular, umgesetzt von Swissly.',
+      url: 'https://www.carrosserie-root.ch',
+      domain: 'carrosserie-root.ch',
+    },
+  ] satisfies Project[],
   values: [
     {
       title: 'Verständlichkeit',

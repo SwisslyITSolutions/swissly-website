@@ -32,6 +32,13 @@ test('home links to the ECS project', async () => {
   expect(html).toContain('ecs-luzern.ch');
 });
 
+test('home links to the Carrosserie Root project', async () => {
+  const c = await AstroContainer.create();
+  const html = await c.renderToString(Index);
+  expect(html).toContain('https://www.carrosserie-root.ch');
+  expect(html).toContain('Carrosserie Root');
+});
+
 test('home links to the Leistungen overview', async () => {
   const c = await AstroContainer.create();
   const html = await c.renderToString(Index);

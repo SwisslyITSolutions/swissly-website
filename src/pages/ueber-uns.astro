@@ -3,7 +3,7 @@ import { Image } from 'astro:assets';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHero from '../components/sections/PageHero.astro';
 import Section from '../components/ui/Section.astro';
-import EcsTeaser from '../components/sections/EcsTeaser.astro';
+import ProjectsTeaser from '../components/sections/ProjectsTeaser.astro';
 import CtaBlock from '../components/sections/CtaBlock.astro';
 import { site } from '../data/site';
 import { team } from '../data/team';
@@ -106,6 +106,6 @@ const photos: Record<string, ImageMetadata> = {
     </div>
   </Section>
 
-  <EcsTeaser />
+  <ProjectsTeaser />
   <CtaBlock />
 </BaseLayout>
