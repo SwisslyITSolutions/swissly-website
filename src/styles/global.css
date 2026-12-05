@@ -85,6 +85,39 @@
   padding-inline: 1.25rem;
 }
 
+/* ─── Decorative glows ──────────────────────────────────────────────────── */
+/*
+ * Soft light spots WITHOUT `filter: blur()`. Large blurred elements
+ * (120px blur filters etc.) blocked iOS Safari's main thread for ~3.6 s while the
+ * intro preloader faded out over them (measured on-device, Dec 2026) — taps on
+ * the cookie banner were only processed afterwards. A radial gradient with a
+ * gaussian-like falloff looks the same and costs nothing to paint.
+ * Do not reintroduce large blur filters for decoration.
+ *
+ * Tunables (set via arbitrary properties, e.g. `[--glow-peak:0.05]`):
+ *   --glow-rgb    colour as space-separated RGB   (default: gold)
+ *   --glow-peak   alpha at the centre             (default: 0.094 ≙ bg-gold/10 blurred)
+ *   --glow-scale  how far the falloff reaches beyond the box (default: 1.8)
+ */
+@utility glow {
+  scale: var(--glow-scale, 1.8);
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--glow-rgb, 184 153 104) / var(--glow-peak, 0.094)) 0%,
+    rgb(var(--glow-rgb, 184 153 104) / calc(var(--glow-peak, 0.094) * 0.9)) 28%,
+    rgb(var(--glow-rgb, 184 153 104) / calc(var(--glow-peak, 0.094) * 0.53)) 55%,
+    rgb(var(--glow-rgb, 184 153 104) / calc(var(--glow-peak, 0.094) * 0.21)) 75%,
+    rgb(var(--glow-rgb, 184 153 104) / calc(var(--glow-peak, 0.094) * 0.06)) 90%,
+    rgb(var(--glow-rgb, 184 153 104) / 0) 100%
+  );
+}
+
+/* Soft halo behind a card (replaces a blurred, tinted copy of the card box). */
+@utility glow-halo {
+  background: rgb(184 153 104 / 0.06);
+  box-shadow: 0 0 80px 16px rgb(184 153 104 / 0.06);
+}
+
 @utility dot-grid {
   background-image: radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px);
   background-size: 22px 22px;
