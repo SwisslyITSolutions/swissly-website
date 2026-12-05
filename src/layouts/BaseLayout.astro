@@ -60,7 +60,8 @@ const alternates = { de: localizedPath('de', path), en: localizedPath('en', path
         background: #0C1828;
         animation: swy-failsafe 0s linear 3s forwards; /* Sicherheitsnetz, falls JS nicht raeumt */
       }
-      #swy-preloader.swy-done { opacity: 0; transition: opacity 0.45s ease; }
+      /* pointer-events: none — beim Ausblenden keine Taps mehr abfangen (Cookie-Banner darunter ist schon sichtbar) */
+      #swy-preloader.swy-done { opacity: 0; transition: opacity 0.45s ease; pointer-events: none; }
       #swy-preloader img {
         width: clamp(112px, 22vw, 168px);
         height: auto;
